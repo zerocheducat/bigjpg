@@ -1,20 +1,12 @@
-# Python cache
 __pycache__/
-*.pyc
-
-# Virtual Environment
+*.py[cod]
+.venv/
 venv/
-.env
-
-# IDE settings
+.env/
 .idea/
 .vscode/
-
-# Models (Optional: limits repo size, users should download models themselves)
-# 如果您不想把几百MB的模型传上去，就取消下面这行的注释
 models/*.pth
-
-# Local test images
-*.jpg
-*.png
-!assets/before_to_after.png
+models/*.pt
+models/*.ckpt
+models/*.safetensors
+!models/README.md
