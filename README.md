@@ -1,7 +1,7 @@
 # bigjpg
 
 <p align="center">
-  <b>Local GPU-accelerated image restoration and super-resolution for anime and illustration images.</b>
+  <b>GPU-accelerated image restoration and super-resolution for anime, illustrations, and web images.</b>
 </p>
 
 <p align="center">
@@ -12,13 +12,100 @@
   <img src="show/show.png" alt="bigjpg interface and A/B comparison" width="100%">
 </p>
 
-> **Demo image notice:** the illustration used in the screenshot and comparison below was AI-generated and is included only to demonstrate bigjpg's restoration workflow. The source image is `show/test.png` at **864×1184**; the processed result is `show/test_bigjpg.png` at **3456×4736**.
+> **Demo image notice:** the illustration shown above was AI-generated and is used only to demonstrate bigjpg.  
+> The source image is **864×1184** and the processed result is **3456×4736**.
 
-bigjpg is a desktop image restoration tool aimed primarily at anime, illustrations, and compressed images collected from the web. The current release is a major rewrite of the original project: it introduces a new UI, a unified inference backend, additional super-resolution architectures, controllable AI restoration strength, tiled GPU inference, working TTA, and safer post-processing.
+## A rebuilt bigjpg
+
+bigjpg started as a small tool for one very practical problem: anime and illustration images found online are often too small, too compressed, or simply too blurry.
+
+The original version could make them sharper, but it also had an obvious weakness — sometimes it tried too hard. Fine lines became overly aggressive, highlights were pushed too far, and the interface did not make it easy to compare what had actually changed.
+
+This update rebuilds bigjpg around that problem.
+
+The application now has a completely new interface, a modular restoration pipeline, controllable AI restoration strength, tiled GPU inference, real TTA support, and a unified model backend that makes it possible to experiment with Real-ESRGAN, HAT, SwinIR, and other compatible restoration models from the same UI.
+
+The goal is no longer simply **"make it sharper."**
+
+The goal is to make restoration **clearer, more controllable, and less destructive to the original image.**
+
+## What changed
+
+### A new interface for actually inspecting the result
+
+The UI has been redesigned around image comparison rather than just running a model and saving the output.
+
+- Chinese / English interface switching
+- Original / enhanced A/B comparison in the same viewport
+- Fit, 100%, 200%, zoom and pan inspection
+- Automatic model discovery
+- Clear CUDA / PyTorch status
+- Visible model-loading and inference errors instead of silent failures
+
+The comparison view is especially useful for anime artwork, where a result can look impressive at first glance while quietly damaging line art, facial details, gradients, or small textures.
+
+### Restoration strength instead of all-or-nothing AI output
+
+One of the biggest changes is **AI Restoration Strength**.
+
+bigjpg no longer has to use 100% of the model output. Instead, the restored detail can be blended over a conventional bicubic baseline:
+
+```text
+output = bicubic + strength × (AI output - bicubic)
+```
+
+This makes it possible to keep useful recovered detail while reducing the "over-processed" look that can appear with aggressive GAN-based restoration.
+
+For many already-decent web images, a moderate restoration strength can look more natural than simply maximizing sharpness.
+
+### Real-ESRGAN is no longer the only path
+
+The original project was centered around Real-ESRGAN. It is still supported, especially the anime-oriented model, but bigjpg now uses [Spandrel](https://github.com/chaiNNer-org/spandrel) as a unified model backend.
+
+That opens the door to several restoration approaches:
+
+| Model family | Typical use |
+| --- | --- |
+| **Real-ESRGAN** | Fast and effective restoration, especially for anime-oriented workflows |
+| **HAT** | Attention-heavy restoration with a stronger emphasis on structure and fidelity |
+| **SwinIR** | Transformer-based restoration for real-world degradation and compressed images |
+
+Current tested / recognized checkpoints include:
+
+- `RealESRGAN_x4plus_anime_6B.pth`
+- `RealESRGAN_x4plus.pth`
+- `Real_HAT_GAN_SRx4.pth`
+- `Real_HAT_GAN_SRx4_sharper.pth`
+- `003_realSR_BSRGAN_DFO_s64w8_SwinIR-M_x4_GAN.pth`
+
+Model projects and downloads:
+
+- [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN/releases)
+- [HAT](https://github.com/XPixelGroup/HAT)
+- [SwinIR](https://github.com/JingyunLiang/SwinIR/releases)
+
+The intention is not to declare one architecture universally better. Different images fail in different ways, and bigjpg is becoming a place where those restoration strategies can be compared under the same workflow.
+
+### Better behavior on limited VRAM
+
+Large upscaled images can consume a lot of GPU memory, especially with Transformer-style models.
+
+bigjpg supports tiled inference with configurable tile size and padding, making large images practical on laptop GPUs as well.
+
+TTA x8 is also implemented as a real inference option: eight geometric variants are restored and averaged. It is much slower, but can be useful when preparing a final result rather than rapidly testing settings.
+
+### Gentler post-processing
+
+Several post-processing operations were rewritten because the older versions could amplify the same "too much" feeling that the restoration model was already introducing.
+
+- Sharpening now uses an unsharp-mask style operation
+- Bloom is applied to extracted highlights instead of a blurred copy of the full image
+- Color temperature uses channel gains rather than a flat warm/cool overlay
+- Windows image I/O is Unicode-safe for Chinese and other non-ASCII paths
 
 ## Demo
 
-The header screenshot is stored at [`show/show.png`](show/show.png). It shows the exact settings used for the included demo:
+The included demo uses the settings visible in `show/show.png`:
 
 | Setting | Value |
 | --- | --- |
@@ -29,8 +116,8 @@ The header screenshot is stored at [`show/show.png`](show/show.png). It shows th
 | Tile Size | 512 |
 | Tile Pad | 16 |
 | TTA | x8 enabled |
-| Input | `show/test.png` — 864×1184 |
-| Output | `show/test_bigjpg.png` — 3456×4736 |
+| Input | 864×1184 |
+| Output | 3456×4736 |
 
 <table>
   <tr>
@@ -43,101 +130,13 @@ The header screenshot is stored at [`show/show.png`](show/show.png). It shows th
   </tr>
 </table>
 
-The demo is intended to make model behavior easy to inspect rather than to serve as a universal quality benchmark. Different images may benefit from different models, restoration strengths, tile sizes, or post-processing settings.
-
-## What's new
-
-This update is more than a UI refresh. The application architecture and restoration pipeline have both been reworked.
-
-### New interface
-
-- Completely redesigned CustomTkinter desktop UI.
-- Chinese / English language switching.
-- Built-in model discovery from the `models/` directory.
-- A/B comparison viewer for inspecting the original and enhanced result in the same viewport.
-- Fit, 100%, 200%, pan, and zoom inspection modes.
-- Explicit CUDA / PyTorch status instead of silently falling back to CPU inference.
-- Clear model-loading and inference errors instead of swallowed exceptions.
-
-### Unified model backend
-
-bigjpg now uses [Spandrel](https://github.com/chaiNNer-org/spandrel) as the unified model loader. This keeps the original Real-ESRGAN workflow while allowing other supported image-to-image architectures to be tested from the same interface.
-
-Current built-in profiles include:
-
-| Role | Checkpoint | Architecture / intent |
-| --- | --- | --- |
-| Anime | `RealESRGAN_x4plus_anime_6B.pth` | Real-ESRGAN, anime-focused |
-| General | `RealESRGAN_x4plus.pth` | Real-ESRGAN, general-purpose |
-| Natural | `Real_HAT_GAN_SRx4.pth` | HAT, fidelity-oriented real-world SR |
-| Sharp | `Real_HAT_GAN_SRx4_sharper.pth` | HAT, more perceptual/sharper output |
-| Restore | `003_realSR_BSRGAN_DFO_s64w8_SwinIR-M_x4_GAN.pth` | SwinIR, real-world restoration |
-
-HAT and SwinIR support is intentionally exposed as part of the current experimentation path. They make it possible to compare Transformer-based / attention-heavy restoration with the original Real-ESRGAN route instead of hard-coding one model family into the application.
-
-Other Spandrel-supported `.pth`, `.pt`, `.ckpt`, and `.safetensors` image-to-image checkpoints placed in `models/` are also discovered by filename.
-
-### AI Restoration Strength
-
-The model output no longer has to replace the conventional resize at 100% strength. bigjpg can blend the learned residual over a bicubic baseline:
-
-```text
-output = bicubic + strength × (AI - bicubic)
-```
-
-This is especially useful when a GAN or restoration model looks too aggressive: lower strength can preserve more of the source while keeping the useful recovered detail.
-
-### Tiled inference and TTA
-
-- Tiled inference reduces peak VRAM use and makes large images practical on laptop GPUs.
-- Tile padding provides additional context around each tile to reduce seams.
-- TTA x8 now performs eight geometric variants and averages the restored outputs. It can improve consistency, but is intentionally much slower.
-
-### Reworked post-processing
-
-Several older image-processing operations were changed because stacking aggressive post-processing on top of a restoration model can produce an over-processed look.
-
-- Sharpening now uses an unsharp-mask style operation rather than a non-normalized kernel that could shift global brightness.
-- Bloom operates on extracted highlights instead of adding a blurred copy of the entire frame.
-- Color temperature uses channel gains instead of painting a warm/cool color overlay over the image.
-- Unicode-safe OpenCV I/O is used for Windows paths through `imdecode` / `imencode`.
-
-## Models
-
-Model weights are **not intended to be committed to the Git repository**. The project `.gitignore` excludes:
-
-```text
-models/*.pth
-models/*.pt
-models/*.ckpt
-models/*.safetensors
-```
-
-Keep downloaded checkpoints locally under `models/`:
-
-```text
-models/
-├── README.md
-├── RealESRGAN_x4plus_anime_6B.pth
-├── Real_HAT_GAN_SRx4.pth
-└── 003_realSR_BSRGAN_DFO_s64w8_SwinIR-M_x4_GAN.pth
-```
-
-Official model projects / releases:
-
-- Real-ESRGAN: <https://github.com/xinntao/Real-ESRGAN/releases>
-- HAT: <https://github.com/XPixelGroup/HAT>
-- SwinIR: <https://github.com/JingyunLiang/SwinIR/releases>
-
-Please follow the license and redistribution terms of each model and upstream project.
+The demo image is AI-generated and is included only for software demonstration. It is not presented as original hand-drawn artwork.
 
 ## Installation
 
-### Reference environment
+bigjpg is currently developed and tested primarily on Windows with an NVIDIA GPU.
 
-The current working Windows environment is recorded in [`environment.txt`](environment.txt), and the reproducible project environment is defined in [`environment.yml`](environment.yml).
-
-Key versions from the verified environment are:
+Verified environment:
 
 ```text
 Python        3.10.21
@@ -149,9 +148,9 @@ CustomTkinter 6.0.0
 Spandrel      0.4.2
 ```
 
-CUDA-enabled PyTorch is important. A CPU-only PyTorch build is intentionally treated as an error for normal bigjpg inference.
+The exact working environment is recorded in [`environment.txt`](environment.txt), while [`environment.yml`](environment.yml) provides a reproducible Conda setup.
 
-### Create the Conda environment
+### Conda
 
 ```bash
 conda env create -f environment.yml
@@ -159,21 +158,19 @@ conda activate bigjpg
 python main.py
 ```
 
-For an existing environment:
+On Windows, you can also use:
 
-```bash
-conda env update -n bigjpg -f environment.yml --prune
-conda activate bigjpg
-python main.py
+```text
+setup_conda.bat   # create / repair the environment
+run.bat           # launch bigjpg
+run_conda.bat     # compatibility launcher
 ```
 
-On Windows, the project also includes `setup_conda.bat`, `run.bat`, and `run_conda.bat` for environment setup and launching.
+CUDA-enabled PyTorch is required for normal inference. bigjpg intentionally reports an error instead of silently falling back to CPU when CUDA is unavailable.
 
-> When installing the CUDA build of PyTorch manually, use the official PyTorch CUDA index for PyTorch itself. Do not override it with a second `-i/--index-url`, or pip may install a CPU-only build instead.
+## A reasonable place to start
 
-## Recommended starting points
-
-For compressed anime / illustration images, a conservative starting point is:
+For a typical compressed anime or illustration image:
 
 ```text
 Look: Balanced or Natural
@@ -181,66 +178,26 @@ AI Restoration Strength: 60–80
 Scale: 4×
 Tile Size: 256–512
 Tile Pad: 16
-TTA: Off while tuning; enable for final comparison if desired
-Sharpen: low or disabled initially
-Bloom: disabled unless the source actually needs glow
+TTA: Off while tuning
+Sharpen: Low or Off
+Bloom: Off unless needed
 ```
 
-For already-clean images, lower AI Restoration Strength before adding more sharpening. For very degraded or very small images, stronger restoration may be useful, but it can also introduce invented detail.
-
-## Project structure
-
-```text
-bigjpg/
-├── main.py
-├── README.md
-├── README.zh-CN.md
-├── CHANGELOG.md
-├── requirements.txt
-├── environment.yml
-├── environment.txt
-├── run.bat
-├── run_conda.bat
-├── setup_conda.bat
-├── bigjpg/
-│   ├── core/
-│   │   ├── image_io.py
-│   │   ├── inference.py
-│   │   ├── model_profiles.py
-│   │   └── processing.py
-│   └── ui/
-│       ├── app.py
-│       └── viewer.py
-├── models/
-│   ├── README.md
-│   └── <local model weights; ignored by Git>
-├── show/
-│   ├── show.png
-│   ├── test.png
-│   └── test_bigjpg.png
-└── tests/
-    ├── test_inference_tiling.py
-    ├── test_processing.py
-    └── test_tta.py
-```
+There is no single best setting for every image. A cleaner source usually benefits from lower restoration strength, while a very small or badly degraded source may need a stronger model response.
 
 ## Tests
 
-Core processing, tiling, and TTA regression tests can be run with:
+Core restoration, tiling, and TTA regression tests can be run with:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-## Demo media and AI disclosure
-
-The illustration in `show/test.png` is AI-generated. `show/test_bigjpg.png` is the result produced by bigjpg from that source image, and `show/show.png` is a screenshot of the application displaying the comparison and settings used for the demo.
-
-These files are included to demonstrate the software and its restoration behavior. They are not presented as original hand-drawn artwork.
-
 ## License
 
-The project is distributed under the repository's MIT license. Third-party libraries and model weights remain subject to their own licenses.
+bigjpg is released under the repository's MIT License.
+
+Third-party libraries and model weights remain subject to their own licenses.
 
 ---
 
